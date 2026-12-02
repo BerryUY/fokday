@@ -5,8 +5,9 @@ import type { ChannelKey } from './channels';
 /**
  * The reminders, in Foki's voice. Decided by the app: only what's still pending, at the hours this
  * person usually eats, and each message told a different way. Everything is scheduled on the phone,
- * so it arrives without internet and keeps arriving when the app isn't opened: the first days get the
- * full ladder, then come the "I miss you" messages, and after a month Foki stops insisting.
+ * so it arrives without internet and keeps arriving when the app isn't opened: two full weeks of
+ * daily reminders (meals, water, creatine, gym and the streak), a lighter dose after the first days,
+ * then a few "I miss you" messages, and after a month Foki stops insisting.
  * The plan is rebuilt whenever data changes, so logging a meal cancels what no longer applies.
  * The day is covered from morning to night: when there are more messages than the limit, they're
  * picked so that every part of the day keeps some.
@@ -14,6 +15,9 @@ import type { ChannelKey } from './channels';
 
 /** How many messages a day, at most. */
 export const DAILY_LIMIT = 6;
+/** From the fourth day without opening the app: still every day, just fewer. */
+export const AWAY_LIMIT = 4;
+const FULL_DAYS = 3;
 
 export type UsualHours = { breakfast: number; lunch: number; dinner: number };
 export const DEFAULT_HOURS: UsualHours = { breakfast: 9, lunch: 13, dinner: 20.5 };
@@ -60,9 +64,10 @@ export type PlannedNotification = {
   priority: number;
 };
 
-export const PLAN_DAYS = 7;
+/** Days covered by the daily reminders, counting today. Opening the app starts the count again. */
+export const PLAN_DAYS = 14;
 /** After the daily plan runs out, these days from now get one message each. */
-export const COMEBACK_DAYS = [9, 12, 16, 22, 30];
+export const COMEBACK_DAYS = [16, 19, 23, 27, 30];
 
 const at = (base: Date, dayOffset: number, hours: number) => {
   const h = Math.floor(hours);
@@ -209,15 +214,15 @@ export function planReminders(s: ReminderState): PlannedNotification[] {
         add(`streak-noon-${k}`, copy.streakRisk(s.streak, hi), at(s.now, d, 15), { channel: 'streak', mood: 'worried', url: '/', priority: 1 });
         add(`streak-${k}`, copy.streakRisk(s.streak, hi), at(s.now, d, 19.5), { channel: 'streak', mood: 'worried', url: '/', priority: 0 });
         if (s.streak >= 2) add(`streak-last-${k}`, copy.streakLast(s.streak, hi), at(s.now, d, 22.5), { channel: 'streak', mood: 'worried', url: '/', priority: 1 });
-      } else if (today) {
+      } else if (today || (d === 1 && s.streak === 0)) {
         add(`streak-${k}`, copy.streakStart(hi), at(s.now, d, 19.5), { channel: 'streak', mood: 'happy', url: '/', priority: 0 });
       } else if (inactive) {
         add(`miss-${k}`, copy.miss(hi), at(s.now, d, 19), { channel: 'streak', mood: 'sad', url: '/', priority: 0 });
       }
     }
 
-    // Once someone stops coming, the rest of the ladder stops too: one honest message beats ten.
-    if (!inactive) {
+    // The daily reminders keep coming on days the app isn't opened: they're the reason to open it.
+    {
       if (!(today && s.mealsLoggedToday >= 1)) {
         add(`breakfast-${k}`, copy.breakfast(hi), at(s.now, d, s.usualHours.breakfast + 0.25), { channel: 'meals', mood: 'hungry', url: '/comida/foto', category: 'meal', priority: 3 });
       }
@@ -252,7 +257,7 @@ export function planReminders(s: ReminderState): PlannedNotification[] {
       }
     }
 
-    out.push(...spreadOverDay(list.filter((n) => !s.off.includes(n.channel)), DAILY_LIMIT));
+    out.push(...spreadOverDay(list.filter((n) => !s.off.includes(n.channel)), d < FULL_DAYS ? DAILY_LIMIT : AWAY_LIMIT));
   }
 
   // Weigh-in: next Monday morning, only if the last one is a week old or missing.

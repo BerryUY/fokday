@@ -1,4 +1,4 @@
-import { COMEBACK_DAYS, DAILY_LIMIT, DEFAULT_HOURS, planReminders, type ReminderState } from '../src/notifications/plan';
+import { AWAY_LIMIT, COMEBACK_DAYS, DAILY_LIMIT, DEFAULT_HOURS, PLAN_DAYS, planReminders, type ReminderState } from '../src/notifications/plan';
 
 // Tuesday 2026-10-27, 09:00 local.
 const base: ReminderState = {
@@ -90,13 +90,35 @@ describe('planReminders', () => {
     expect(plan({ trainingDays: [2], off: ['workout'] }).some((n) => n.channel === 'workout')).toBe(false);
   });
 
-  it('says the streak was lost the first day it would be, then only misses you', () => {
-    const away = plan({ streakDoneToday: false });
+  it('says the streak was lost the first day it would be, then misses you without dropping the reminders', () => {
+    const away = plan({ streakDoneToday: false, features: ['water', 'creatine'] });
     expect(away.map((n) => n.id)).toContain('lost-2026-10-28');
     expect(away.find((n) => n.id === 'lost-2026-10-28')?.mood).toBe('sad');
     expect(away.map((n) => n.id)).toContain('miss-2026-10-29');
-    // One message a day from then on, not the whole ladder.
-    expect(onDay({ streakDoneToday: false }, '2026-10-30')).toHaveLength(1);
+    // The daily reminders go on: they're the reason to come back.
+    const later = onDay({ streakDoneToday: false, features: ['water', 'creatine'] }, '2026-10-30').map((n) => n.id);
+    expect(later).toContain('miss-2026-10-30');
+    expect(later.length).toBeGreaterThan(1);
+  });
+
+  it('keeps reminding every day for two weeks without opening the app, fewer after the first days', () => {
+    const extras: Partial<ReminderState> = { features: ['water', 'creatine'], trainingDays: [1, 2, 3, 4, 5] };
+    for (let d = 1; d < PLAN_DAYS; d++) {
+      const date = new Date(2026, 9, 27 + d);
+      const k = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const day = onDay(extras, k);
+      expect(day.length).toBeGreaterThan(0);
+      expect(day.length).toBeLessThanOrEqual(d < 3 ? DAILY_LIMIT : AWAY_LIMIT);
+    }
+    // The last planned day still has a meal and a streak-side message.
+    const last = onDay(extras, '2026-11-09').map((n) => n.id);
+    expect(last.some((id) => /^(breakfast|lunch|snack|dinner)-/.test(id))).toBe(true);
+    expect(last.some((id) => /^(miss|streak)/.test(id))).toBe(true);
+  });
+
+  it('invites someone without a streak to start one tomorrow too', () => {
+    const start = plan({ streak: 0, streakDoneToday: false }).find((n) => n.id === 'streak-2026-10-28');
+    expect(start?.mood).toBe('happy');
   });
 
   it('counts on the shields before giving the streak up', () => {
