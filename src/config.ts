@@ -12,7 +12,7 @@ export const PUBLIC_CONFIG = {
   /** Google OAuth "Web" client id (from Google Cloud); empty until Google sign-in is set up. */
   googleWebClientId: '852230461173-lnh7afh6no2ej0pbdrfrq1qbbli1c0cp.apps.googleusercontent.com',
   /** RevenueCat public Android SDK key (starts with goog_); empty until RevenueCat is set up. */
-  revenueCatAndroidKey: '',
+  revenueCatAndroidKey: 'goog_FkThSJGfEaXAzmAcUjHPWuFarrf',
   /** AdMob rewarded ad unit (ca-app-pub-…/…); empty uses Google's test unit. */
-  admobRewardedUnitAndroid: '',
+  admobRewardedUnitAndroid: 'ca-app-pub-6801319285947301/5443151798',
 } as const;
